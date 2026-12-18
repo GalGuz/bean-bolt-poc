@@ -45,3 +45,10 @@ Order: { "customer": "Green Desk", "delivery_date": "2026-12-08",
   "items": [ { "sku": "COL-HUI-1K", "quantity": 3 } ],
   "needs_clarification": false, "questions": [],
   "notes": "Received after 14:00, so Tuesday is the earliest delivery day." }
+
+## Code
+- React + TypeScript + Vite, styled with Tailwind and shadcn/ui (components in src/components/ui).
+- App code: src/App.tsx, src/components/ (order-form, sample-messages, catalog-table). Data types: src/lib/types.ts.
+- catalog.json and sample-orders.json stay at the repo root; the build copies them into dist and the app fetches them at runtime.
+- Run locally: npm install, then npm run dev. Build: npm run build (output in dist).
+- Mobile first: the catalog shows as cards on a phone and as a table from tablet width up.
