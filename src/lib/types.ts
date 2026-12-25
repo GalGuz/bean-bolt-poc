@@ -13,3 +13,12 @@ export type SampleOrder = {
   received_at: string
   message: string
 }
+
+export type Order = {
+  customer: string
+  delivery_date: string | null
+  items: { sku: string; quantity: number }[]
+  needs_clarification: boolean
+  questions: string[]
+  notes: string
+}

@@ -1,7 +1,8 @@
-import { useState, type FormEvent, type RefObject } from "react"
-import { Info, Send } from "lucide-react"
+import { useEffect, useRef, useState, type FormEvent, type RefObject } from "react"
+import { CircleAlert, LoaderCircle, RotateCw, Send } from "lucide-react"
 
-import { Alert, AlertDescription } from "@/components/ui/alert"
+import { OrderResult } from "@/components/order-result"
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import {
   Card,
@@ -13,6 +14,29 @@ import {
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
+import type { Order } from "@/lib/types"
+
+const WEBHOOK_URL = "https://galguz.app.n8n.cloud/webhook-test/order"
+
+type RequestState =
+  | { status: "idle" }
+  | { status: "loading" }
+  | { status: "done"; order: Order }
+  | { status: "error"; code: number | null; detail: string }
+
+// Current local time as YYYY-MM-DDTHH:MM.
+function localTimestamp() {
+  const now = new Date()
+  const pad = (value: number) => String(value).padStart(2, "0")
+  const date = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`
+  return `${date}T${pad(now.getHours())}:${pad(now.getMinutes())}`
+}
+
+function isOrder(value: unknown): value is Order {
+  if (typeof value !== "object" || value === null) return false
+  const order = value as Partial<Order>
+  return Array.isArray(order.items) && Array.isArray(order.questions)
+}
 
 type OrderFormProps = {
   customer: string
@@ -29,12 +53,56 @@ export function OrderForm({
   onMessageChange,
   messageRef,
 }: OrderFormProps) {
-  const [submitted, setSubmitted] = useState(false)
+  const [request, setRequest] = useState<RequestState>({ status: "idle" })
+  const controllerRef = useRef<AbortController | null>(null)
+
+  // A result belongs to the text it was made from, so drop it when the text changes.
+  useEffect(() => {
+    setRequest({ status: "idle" })
+    return () => controllerRef.current?.abort()
+  }, [customer, message])
+
+  async function sendOrder() {
+    const controller = new AbortController()
+    controllerRef.current = controller
+    setRequest({ status: "loading" })
+
+    let code: number | null = null
+    let next: RequestState
+    try {
+      const response = await fetch(WEBHOOK_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ customer, message, received_at: localTimestamp() }),
+        signal: controller.signal,
+      })
+      code = response.status
+      if (!response.ok) {
+        next = { status: "error", code, detail: "The order could not be processed." }
+      } else {
+        const body: unknown = await response.json()
+        // n8n can wrap a single result in an array.
+        const order: unknown = Array.isArray(body) ? body[0] : body
+        next = isOrder(order)
+          ? { status: "done", order }
+          : { status: "error", code, detail: "The response was not an order." }
+      }
+    } catch {
+      next = {
+        status: "error",
+        code,
+        detail:
+          code === null
+            ? "Could not reach the order service."
+            : "The response was not an order.",
+      }
+    }
+    if (!controller.signal.aborted) setRequest(next)
+  }
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    // Order processing (n8n + Claude) is connected in Session 2.
-    setSubmitted(true)
+    void sendOrder()
   }
 
   return (
@@ -52,13 +120,11 @@ export function OrderForm({
             <Input
               id="customer"
               name="customer"
+              required
               placeholder="e.g. Café Lior"
               autoComplete="off"
               value={customer}
-              onChange={(event) => {
-                onCustomerChange(event.target.value)
-                setSubmitted(false)
-              }}
+              onChange={(event) => onCustomerChange(event.target.value)}
             />
           </div>
           <div className="grid gap-2">
@@ -66,27 +132,57 @@ export function OrderForm({
             <Textarea
               id="message"
               name="message"
+              required
               ref={messageRef}
               placeholder="Paste the message here"
               className="min-h-36"
               value={message}
-              onChange={(event) => {
-                onMessageChange(event.target.value)
-                setSubmitted(false)
-              }}
+              onChange={(event) => onMessageChange(event.target.value)}
             />
           </div>
-          <Button type="submit" size="lg" className="w-full sm:w-fit">
+          <Button
+            type="submit"
+            size="lg"
+            className="w-full sm:w-fit"
+            disabled={request.status === "loading"}
+          >
             <Send />
             Submit
           </Button>
-          {submitted && (
-            <Alert>
-              <Info />
-              <AlertDescription>Order processing is connected in Session 2.</AlertDescription>
+        </form>
+
+        <div aria-live="polite" className="mt-5 empty:hidden">
+          {request.status === "loading" && (
+            <p className="text-muted-foreground flex items-center gap-2 text-sm">
+              <LoaderCircle className="size-4 animate-spin" />
+              Processing order...
+            </p>
+          )}
+          {request.status === "error" && (
+            <Alert variant="destructive">
+              <CircleAlert />
+              <AlertTitle>
+                {request.code === null
+                  ? "Request failed: no response"
+                  : `Request failed: status code ${request.code}`}
+              </AlertTitle>
+              <AlertDescription>
+                <p>{request.detail}</p>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="text-foreground mt-2"
+                  onClick={() => void sendOrder()}
+                >
+                  <RotateCw />
+                  Try again
+                </Button>
+              </AlertDescription>
             </Alert>
           )}
-        </form>
+          {request.status === "done" && <OrderResult order={request.order} />}
+        </div>
       </CardContent>
     </Card>
   )
