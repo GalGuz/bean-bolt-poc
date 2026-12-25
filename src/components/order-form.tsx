@@ -16,7 +16,7 @@ import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import type { Order } from "@/lib/types"
 
-const WEBHOOK_URL = "https://galguz.app.n8n.cloud/webhook-test/order"
+const WEBHOOK_URL = "https://galguz.app.n8n.cloud/webhook/order"
 
 type RequestState =
   | { status: "idle" }
