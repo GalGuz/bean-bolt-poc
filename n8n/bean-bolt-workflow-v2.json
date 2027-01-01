@@ -1,0 +1,252 @@
+{
+  "name": "Bean & Bolt order intake v2 (review copy, inactive)",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "order-gal-v2",
+        "responseMode": "responseNode",
+        "options": {
+          "allowedOrigins": "https://bean-bolt-app.onrender.com"
+        }
+      },
+      "id": "2587ac8e-ddfa-4029-860d-aa87551a3e87",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        48
+      ],
+      "webhookId": "36807b03-5f61-4df8-995a-4c951d09a969"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Mode: Run Once for Each Item. Node name: Add dates.\n// Works out the delivery calendar from received_at, so Gemini never has to\n// do date arithmetic. Deliveries are Sunday to Thursday. Before 14:00 the\n// earliest delivery is the next delivery day; at 14:00 or later, the one after.\nconst body = $json.body || {};\nconst DAYS = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];\nconst m = String(body.received_at || '').match(/^(\\d{4})-(\\d{2})-(\\d{2})[T ](\\d{1,2}):(\\d{2})/);\nconst pad = (n) => String(n).padStart(2, '0');\nconst iso = (d) => `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;\nconst isDeliveryDay = (d) => d.getUTCDay() <= 4; // Sun=0 .. Thu=4\n\nlet calendar = null;\nif (m) {\n  const received = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));\n  const hour = +m[4];\n  const skip = hour >= 14 ? 2 : 1; // how many delivery days to move forward\n  const d = new Date(received);\n  let found = 0;\n  while (found < skip) {\n    d.setUTCDate(d.getUTCDate() + 1);\n    if (isDeliveryDay(d)) found++;\n  }\n  const earliest = iso(d);\n  // The next 14 days after the message, marked as delivery day or not.\n  const days = [];\n  const c = new Date(received);\n  for (let i = 0; i < 14; i++) {\n    c.setUTCDate(c.getUTCDate() + 1);\n    days.push({ date: iso(c), day: DAYS[c.getUTCDay()], delivers: isDeliveryDay(c), allowed: isDeliveryDay(c) && iso(c) >= earliest });\n  }\n  calendar = {\n    received_date: iso(received),\n    received_day: DAYS[received.getUTCDay()],\n    received_time: `${pad(hour)}:${m[5]}`,\n    after_cutoff: hour >= 14,\n    earliest_delivery: earliest,\n    earliest_day: DAYS[d.getUTCDay()],\n    days,\n    calendar_text: days.map((x) => `${x.date} ${x.day}: ${x.allowed ? 'allowed' : (x.delivers ? 'too early' : 'no deliveries')}`).join('\\n'),\n  };\n}\nreturn { json: { ...$json, calendar } };\n"
+      },
+      "id": "4ea41c2a-9ce8-498e-8e39-d27cdc5e2070",
+      "name": "Add dates",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        48
+      ]
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "value": "models/gemini-3-flash-preview",
+          "mode": "list",
+          "cachedResultName": "Gemini 3 Flash Preview"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "=You are the order-intake assistant for Bean & Bolt Roasters, a specialty coffee roaster that sells wholesale to cafés, bakeries and offices.\nYou read one wholesale order message and return the order as JSON for Dana, the operations manager, to check and approve.\n\nReturn ONLY one JSON object, with no text before or after it and no markdown, in this format:\n{\"customer\": \"\", \"delivery_date\": \"YYYY-MM-DD\", \"items\": [{\"sku\": \"\", \"quantity\": 0}],\n \"needs_clarification\": false, \"questions\": [], \"notes\": \"\"}\nUse null for delivery_date when no allowed date can be set yet.\n\nCatalog (SKU: product, bag size):\nETH-YIR-1K: Ethiopia Yirgacheffe, 1 kg | ETH-YIR-250: Ethiopia Yirgacheffe, 250 g\nCOL-HUI-1K: Colombia Huila, 1 kg | GUA-ANT-1K: Guatemala Antigua, 1 kg\nBRA-CER-1K: Brazil Cerrado, 1 kg | HOUSE-ESP-1K: House Espresso blend, 1 kg\nHOUSE-ESP-250: House Espresso blend, 250 g | DECAF-COL-1K: Decaf Colombia, 1 kg\nOnly Ethiopia Yirgacheffe and House Espresso come in both sizes. All others come in 1 kg only.\n\nStanding orders (\"the usual\"):\nOffice Hub: 4 x ETH-YIR-1K, 2 x HOUSE-ESP-1K\nGreen Desk: 3 x COL-HUI-1K\nNo customer has a standing delivery day.\n\nRules (always apply):\n- Items come only from the catalog, by SKU. Never substitute and never invent a SKU.\n- Quantities are whole bags. \"N kg\" of a coffee sold in 1 kg bags means N bags of its 1K SKU.\n- The minimum order is 3 bags.\n- Deliveries are Sunday to Thursday, never Friday or Saturday.\n- Received before 14:00: the earliest delivery is the next delivery day. Received at 14:00 or later: the delivery day after that, at the earliest.\n- Use the delivery calendar below for every date. Do not work out weekdays yourself.\n\nJudgment calls:\n- You may interpret: \"the usual\" (the standing order above), \"as early as you can\" (the earliest allowed date), and a coffee named by origin when only one SKU matches it (\"Colombia\" without \"decaf\" is COL-HUI-1K).\n- A named weekday means the first allowed date with that name in the calendar.\n- You must ask, with needs_clarification = true, and leave the unclear part out of items:\n  - Bag size not stated and the coffee comes in both sizes: \"Do you want the 1 kg or the 250 g bags of <coffee>?\"\n  - Item not in the catalog: \"We don't carry <item>. Would you like something else from our list instead?\"\n  - Requested day is Friday, Saturday or too early: \"We can't deliver on <day>. Would <nearest allowed days> work for you?\" and set delivery_date to null.\n  - No delivery day and \"as early as you can\" was not said: \"Which day would you like the delivery? The earliest is <earliest allowed date>.\" and set delivery_date to null.\n  - Fewer than 3 bags: \"Our minimum order is 3 bags. Would you like to add to it?\"\n  - The message changes an earlier order you cannot see: ask Dana to confirm which order it adds to.\n- Write each question to the customer, short and polite. Put one sentence for Dana in notes explaining the date and anything you interpreted.\n\nDelivery calendar (received {{ $json.calendar.received_day }} {{ $json.calendar.received_date }} at {{ $json.calendar.received_time }}; earliest allowed delivery {{ $json.calendar.earliest_day }} {{ $json.calendar.earliest_delivery }}):\n{{ $json.calendar.calendar_text }}\n\nCustomer: {{ $json.body.customer }}\nReceived at: {{ $json.body.received_at }}\nMessage: {{ $json.body.message }}"
+            }
+          ]
+        },
+        "builtInTools": {},
+        "options": {}
+      },
+      "id": "38cdd792-6099-4ed5-b043-8dc2dd880002",
+      "name": "Message a model",
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        440,
+        48
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Mode: Run Once for Each Item. Node name: Parse order.\nconst reply = $json.content?.parts?.map((p) => p.text ?? '').join('') ?? '';\nconst body = $('Webhook').first().json.body;\nconst start = reply.indexOf('{');\nconst end = reply.lastIndexOf('}');\nlet order;\ntry {\n  order = JSON.parse(reply.slice(start, end + 1));\n} catch (e) {\n  // Gemini did not return JSON: hand the case to Dana instead of failing the run.\n  order = { customer: body.customer, delivery_date: null, items: [], needs_clarification: true,\n            questions: [], notes: 'The model reply could not be read. Dana should process this message by hand.' };\n}\nreturn { json: { ...order, customer: order.customer || body.customer, message: body.message, received_at: body.received_at } };\n"
+      },
+      "id": "b79d1d4a-6062-4b1c-898c-182e167fd1c9",
+      "name": "Parse order",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        700,
+        48
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Mode: Run Once for Each Item. Node name: Check rules (keep this exact name).\n// Checks every rule that needs no judgment, without asking the model.\nconst order = { ...$json };\nconst cal = $('Add dates').first().json.calendar; // from the Add dates node\nconst CATALOG = ['ETH-YIR-1K','ETH-YIR-250','COL-HUI-1K','GUA-ANT-1K',\n                 'BRA-CER-1K','HOUSE-ESP-1K','HOUSE-ESP-250','DECAF-COL-1K'];\nconst DAYS = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];\nconst dayName = (s) => DAYS[new Date(s + 'T12:00:00Z').getUTCDay()];\nconst nice = (s) => { const d = new Date(s + 'T12:00:00Z'); return `${DAYS[d.getUTCDay()]} ${d.getUTCDate()} ${d.toLocaleString('en-GB', { month: 'long', timeZone: 'UTC' })}`; };\n\nconst questions = [...(Array.isArray(order.questions) ? order.questions : [])];\nconst ask = (q) => { if (!questions.includes(q)) questions.push(q); };\nconst items = Array.isArray(order.items) ? order.items : [];\n\n// 1. Items only from the catalog, by SKU. Never substitute: drop the unknown line and ask.\nconst kept = [];\nfor (const i of items) {\n  if (!CATALOG.includes(i.sku)) ask(`We could not find ${i.sku} in our catalog. Which product from our list would you like instead?`);\n  else kept.push(i);\n}\norder.items = kept;\n\n// 2. Quantities are whole bags.\nfor (const i of order.items) {\n  const q = Number(i.quantity);\n  if (!Number.isInteger(q) || q <= 0) ask(`How many bags of ${i.sku} would you like? We sell whole bags only.`);\n}\n\n// 3. Minimum order is 3 bags (only when the order has items and nothing else blocks it).\nconst bags = order.items.reduce((sum, i) => sum + (Number(i.quantity) || 0), 0);\nif (bags > 0 && bags < 3) ask('Our minimum order is 3 bags. Would you like to add to it?');\n\n// 4 and 5. Delivery Sunday to Thursday, and never earlier than the cut-off rule allows.\nconst allowed = cal ? cal.days.filter((d) => d.allowed).map((d) => d.date) : [];\nif (order.delivery_date) {\n  const bad = !/^\\d{4}-\\d{2}-\\d{2}$/.test(order.delivery_date);\n  const day = bad ? null : dayName(order.delivery_date);\n  if (bad) ask('Which day would you like the delivery?');\n  else if (day === 'Friday' || day === 'Saturday') {\n    const next = allowed.filter((d) => d > order.delivery_date).slice(0, 1);\n    const prev = allowed.filter((d) => d < order.delivery_date).slice(-1);\n    const options = [...prev, ...next].map(nice).join(' or ');\n    ask(`We can't deliver on ${day}. Would ${options} work for you?`);\n  } else if (cal && order.delivery_date < cal.earliest_delivery) {\n    ask(`The earliest we can deliver is ${nice(cal.earliest_delivery)}. Would that work for you?`);\n  }\n  if (questions.length && (bad || day === 'Friday' || day === 'Saturday' || (cal && order.delivery_date < cal.earliest_delivery))) {\n    order.delivery_date = null; // never keep a date the rules don't allow\n  }\n} else if (!questions.some((q) => /day|deliver/i.test(q))) {\n  ask('Which day would you like the delivery?');\n}\n\norder.questions = questions;\norder.needs_clarification = questions.length > 0;\norder.status = order.needs_clarification ? 'question' : 'ready';\nreturn { json: order };\n"
+      },
+      "id": "340d6aed-9a8b-4600-9fb5-8c4c8b51b132",
+      "name": "Check rules",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        920,
+        48
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Mode: Run Once for Each Item. Node name: Format row. Turns the order into one row of the orders tab.\nconst o = $json;\nreturn { json: {\n  received_at: o.received_at,\n  customer: o.customer,\n  message: o.message,\n  delivery_date: o.delivery_date ?? '',\n  items: (o.items || []).map((i) => i.sku + ' x' + i.quantity).join(', '),\n  needs_clarification: o.needs_clarification ? 'TRUE' : 'FALSE',\n  questions: (o.questions || []).join('\\n'),\n  status: o.status,\n} };\n"
+      },
+      "id": "51e45aeb-d0a7-48ed-8248-8bafaf2e494b",
+      "name": "Format row",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1140,
+        48
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "list",
+          "value": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "orders"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "5a686783-90aa-44c8-8191-1c9729e7214c",
+      "name": "Save to Sheet",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1360,
+        48
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($('Check rules').first().json) }}",
+        "options": {}
+      },
+      "id": "4fc904ca-b2ed-4b9e-b7b1-da133184a53b",
+      "name": "Respond to Webhook",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1580,
+        48
+      ]
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Add dates",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Add dates": {
+      "main": [
+        [
+          {
+            "node": "Message a model",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Message a model": {
+      "main": [
+        [
+          {
+            "node": "Parse order",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse order": {
+      "main": [
+        [
+          {
+            "node": "Check rules",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check rules": {
+      "main": [
+        [
+          {
+            "node": "Format row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format row": {
+      "main": [
+        [
+          {
+            "node": "Save to Sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save to Sheet": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {
+    "Webhook": [
+      {
+        "json": {
+          "headers": {},
+          "params": {},
+          "query": {},
+          "body": {
+            "customer": "Studio Brew",
+            "received_at": "2026-12-06T13:15",
+            "message": "We need 10 x 250g Yirgacheffe and 5 x 1kg Brazil, delivery Friday."
+          }
+        }
+      }
+    ]
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "tags": []
+}

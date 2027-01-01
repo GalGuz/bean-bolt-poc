@@ -10,12 +10,16 @@ export default function App() {
   const [customer, setCustomer] = useState("")
   const [message, setMessage] = useState("")
   const [selectedSampleId, setSelectedSampleId] = useState<string | null>(null)
+  // A sample keeps its own received_at, so the live page can be tested against
+  // expected-outputs.md. A message typed or pasted by Dana uses the current time.
+  const [sampleReceivedAt, setSampleReceivedAt] = useState<string | null>(null)
   const messageRef = useRef<HTMLTextAreaElement>(null)
 
   function handleSelectSample(sample: SampleOrder) {
     setCustomer(sample.customer)
     setMessage(sample.message)
     setSelectedSampleId(sample.id)
+    setSampleReceivedAt(sample.received_at)
     // On a phone the form is above the list, so bring it back into view.
     document.getElementById("order-form")?.scrollIntoView({ behavior: "smooth", block: "start" })
     messageRef.current?.focus({ preventScroll: true })
@@ -43,12 +47,15 @@ export default function App() {
             onCustomerChange={(value) => {
               setCustomer(value)
               setSelectedSampleId(null)
+              setSampleReceivedAt(null)
             }}
             onMessageChange={(value) => {
               setMessage(value)
               setSelectedSampleId(null)
+              setSampleReceivedAt(null)
             }}
             messageRef={messageRef}
+            sampleReceivedAt={sampleReceivedAt}
           />
         </div>
         <div className="lg:col-span-2">
@@ -58,6 +65,12 @@ export default function App() {
           <CatalogTable />
         </div>
       </main>
+
+      <footer className="text-muted-foreground border-t">
+        <div className="mx-auto max-w-6xl px-4 py-4 text-xs sm:px-6">
+          Bean &amp; Bolt order intake POC · AI Transformation · Session 2
+        </div>
+      </footer>
     </div>
   )
 }

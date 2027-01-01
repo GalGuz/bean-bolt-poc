@@ -52,3 +52,5 @@ Order: { "customer": "Green Desk", "delivery_date": "2026-12-08",
 - catalog.json and sample-orders.json stay at the repo root; the build copies them into dist and the app fetches them at runtime.
 - Run locally: npm install, then npm run dev. Build: npm run build (output in dist).
 - Mobile first: the catalog shows as cards on a phone and as a table from tablet width up.
+- Orders go to the n8n webhook in WEBHOOK_URL (src/components/order-form.tsx). A sample message is sent with its own received_at; a typed message uses the current local time.
+- n8n/ holds the improved workflow (review copy, inactive) and tests for its Code nodes: node n8n/test.cjs sample-orders.json

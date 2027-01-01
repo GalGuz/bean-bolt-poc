@@ -44,6 +44,7 @@ type OrderFormProps = {
   onCustomerChange: (value: string) => void
   onMessageChange: (value: string) => void
   messageRef: RefObject<HTMLTextAreaElement | null>
+  sampleReceivedAt: string | null
 }
 
 export function OrderForm({
@@ -52,6 +53,7 @@ export function OrderForm({
   onCustomerChange,
   onMessageChange,
   messageRef,
+  sampleReceivedAt,
 }: OrderFormProps) {
   const [request, setRequest] = useState<RequestState>({ status: "idle" })
   const controllerRef = useRef<AbortController | null>(null)
@@ -60,7 +62,7 @@ export function OrderForm({
   useEffect(() => {
     setRequest({ status: "idle" })
     return () => controllerRef.current?.abort()
-  }, [customer, message])
+  }, [customer, message, sampleReceivedAt])
 
   async function sendOrder() {
     const controller = new AbortController()
@@ -73,7 +75,11 @@ export function OrderForm({
       const response = await fetch(WEBHOOK_URL, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ customer, message, received_at: localTimestamp() }),
+        body: JSON.stringify({
+          customer,
+          message,
+          received_at: sampleReceivedAt ?? localTimestamp(),
+        }),
         signal: controller.signal,
       })
       code = response.status
@@ -140,6 +146,12 @@ export function OrderForm({
               onChange={(event) => onMessageChange(event.target.value)}
             />
           </div>
+          {sampleReceivedAt && (
+            <p className="text-muted-foreground -mt-2 text-xs">
+              Sent as received on {sampleReceivedAt.replace("T", " at ")}, the time of the sample
+              message.
+            </p>
+          )}
           <Button
             type="submit"
             size="lg"

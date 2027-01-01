@@ -1,6 +1,7 @@
 import { CircleHelp } from "lucide-react"
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
+import { Badge } from "@/components/ui/badge"
 import {
   Table,
   TableBody,
@@ -34,11 +35,16 @@ export function OrderResult({ order }: { order: Order }) {
 
   return (
     <section aria-label="Processed order" className="grid gap-4 border-t pt-5">
-      <div>
-        <p className="text-muted-foreground text-sm">Delivery date</p>
-        <p className="font-semibold">
-          {order.delivery_date ? formatDate(order.delivery_date) : "Not set yet"}
-        </p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <p className="text-muted-foreground text-sm">Delivery date</p>
+          <p className="font-semibold">
+            {order.delivery_date ? formatDate(order.delivery_date) : "Not set yet"}
+          </p>
+        </div>
+        <Badge variant={order.needs_clarification ? "outline" : "secondary"}>
+          {order.needs_clarification ? "Needs an answer from the customer" : "Ready for Dana to approve"}
+        </Badge>
       </div>
 
       {order.questions.length > 0 && (
@@ -82,6 +88,13 @@ export function OrderResult({ order }: { order: Order }) {
         </Table>
       ) : (
         <p className="text-muted-foreground text-sm">No items in the order yet.</p>
+      )}
+
+      {order.notes && (
+        <div>
+          <p className="text-muted-foreground text-sm">Notes for Dana</p>
+          <p className="text-sm">{order.notes}</p>
+        </div>
       )}
     </section>
   )
