@@ -40,18 +40,19 @@ if (order.delivery_date) {
     const next = allowed.filter((d) => d > order.delivery_date).slice(0, 1);
     const prev = allowed.filter((d) => d < order.delivery_date).slice(-1);
     const options = [...prev, ...next].map(nice).join(' or ');
-    ask(`We can't deliver on ${day}. Would ${options} work for you?`);
+    ask(options ? `We can't deliver on ${day}. Would ${options} work for you?`
+                : `We can't deliver on ${day}. We deliver Sunday to Thursday. Which day works for you?`);
   } else if (cal && order.delivery_date < cal.earliest_delivery) {
     ask(`The earliest we can deliver is ${nice(cal.earliest_delivery)}. Would that work for you?`);
   }
   if (questions.length && (bad || day === 'Friday' || day === 'Saturday' || (cal && order.delivery_date < cal.earliest_delivery))) {
     order.delivery_date = null; // never keep a date the rules don't allow
   }
-} else if (!questions.some((q) => /day|deliver/i.test(q))) {
+} else if (!order.model_unreadable && !questions.some((q) => /day|deliver/i.test(q))) {
   ask('Which day would you like the delivery?');
 }
 
 order.questions = questions;
-order.needs_clarification = questions.length > 0;
+order.needs_clarification = questions.length > 0 || Boolean(order.model_unreadable); // unreadable reply: Dana handles it by hand
 order.status = order.needs_clarification ? 'question' : 'ready';
 return { json: order };

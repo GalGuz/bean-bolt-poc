@@ -1,6 +1,7 @@
 const assert = require('assert');
 const { runNode } = require('./harness.cjs');
-const samples = require(process.argv[2]);
+const path = require('path');
+const samples = require(path.resolve(process.argv[2] || path.join(__dirname, '..', 'sample-orders.json')));
 let pass = 0, fail = 0;
 function check(name, fn) { try { fn(); pass++; console.log('PASS', name); } catch (e) { fail++; console.log('FAIL', name, '-', e.message); } }
 const dates = (received_at) => runNode('add-dates.js', { body: { received_at } }, {});
@@ -75,6 +76,16 @@ check('Parse order: non-JSON reply -> question for Dana, no crash', () => {
 check('Parse order: fenced JSON reply parsed', () => {
   const o = runNode('parse-order.js', { content: { parts: [{ text: '```json\n{"customer":"B","delivery_date":"2026-12-08","items":[],"needs_clarification":false,"questions":[],"notes":""}\n```' }] } }, { Webhook: { body: { customer: 'B', message: 'm', received_at: 'x' } } });
   assert.equal(o.delivery_date, '2026-12-08');
+});
+// --- Added by the independent review (2027-01-01)
+check('Friday with no calendar (received_at missing) -> no empty option list', () => {
+  const o = runNode('check-rules.js', { customer: 'X', delivery_date: '2026-12-11', items: [{ sku: 'BRA-CER-1K', quantity: 5 }], questions: [] }, { 'Add dates': { calendar: null } });
+  assert.equal(o.delivery_date, null); assert.ok(!o.questions[0].includes('Would  work')); assert.ok(o.questions[0].includes('Friday'));
+});
+check('Unreadable model reply -> no invented day question to the customer', () => {
+  const p = runNode('parse-order.js', { content: { parts: [{ text: 'oops' }] } }, { Webhook: { body: { customer: 'A', message: 'm', received_at: '2026-12-06T09:00' } } });
+  const o = rules(p, '2026-12-06T09:00');
+  assert.equal(o.status, 'question'); assert.ok(!o.questions.some((q) => q.startsWith('Which day')));
 });
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
