@@ -9,6 +9,6 @@ What changed compared with the starter:
 - **Check rules**: catalog SKUs (unknown lines are removed, never substituted), whole bags, 3-bag minimum, no Friday or Saturday, and no date earlier than the cut-off allows. A date the rules don't allow becomes `null` with a question that offers the nearest allowed days.
 - **Webhook**: path `order-gal-v2` and Allowed Origins set to `https://bean-bolt-app.onrender.com`.
 
-Import: n8n → new workflow → Import from File → `bean-bolt-workflow-v2.json`. Then pick **Use Gateway credits** in Message a model, choose your Sheet in Save to Sheet, and run with the pinned S5 data. Publish it only if you want it to replace the live one, and then change `WEBHOOK_URL` in `src/components/order-form.tsx`.
+Import: n8n → new workflow → Import from File → `bean-bolt-workflow-v2.json`. Then pick your Gemini credential (the live workflow uses "Google Gemini(PaLM) Api account") or **Use Gateway credits** in Message a model, choose your Sheet in Save to Sheet, and run with the pinned S5 data. Publish it only if you want it to replace the live one, and then change `WEBHOOK_URL` in `src/components/order-form.tsx`.
 
 Tests for the Code nodes, no n8n needed: `node n8n/test.cjs sample-orders.json`
