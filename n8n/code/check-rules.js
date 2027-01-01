@@ -37,7 +37,10 @@ const allowed = cal ? cal.days.filter((d) => d.allowed).map((d) => d.date) : [];
 // 4a. The customer asked for Friday or Saturday by name: the rule node asks, in CLAUDE.md's words,
 // and replaces any question the model wrote about that day.
 const asked = String(order.message || '').match(/\b(friday|saturday)\b/i);
-if (asked && cal) {
+// Only when the model set no date or set that weekend day itself: a valid Sunday-Thursday date
+// from the model stays ("Thursday, not Friday", "we're closed Saturday").
+const modelDay = /^\d{4}-\d{2}-\d{2}$/.test(order.delivery_date || '') ? dayName(order.delivery_date) : null;
+if (asked && cal && (!modelDay || modelDay === 'Friday' || modelDay === 'Saturday')) {
   const day = asked[1][0].toUpperCase() + asked[1].slice(1).toLowerCase();
   const want = cal.days.find((d) => d.day === day && d.date >= cal.earliest_delivery);
   if (want) order.delivery_date = want.date; // checked and cleared just below

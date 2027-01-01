@@ -109,5 +109,13 @@ check('Live S1 1.1.2027: model asked size for 2 of 3 items -> no premature minim
   const o = rules({ customer: 'Café Lior', message: 'x', delivery_date: '2027-01-05', items: [{ sku: 'COL-HUI-1K', quantity: 2 }], questions: ['Do you want the 1 kg or the 250 g bags of House Espresso?'] }, '2027-01-01T14:35');
   assert.deepEqual(o.questions, ['Do you want the 1 kg or the 250 g bags of House Espresso?']);
 });
+check('Message says "Thursday, not Friday", model set Thu -> stays ready', () => {
+  const o = rules({ customer: 'X', message: 'Please deliver Thursday, not Friday', delivery_date: '2027-01-07', items: [{ sku: 'BRA-CER-1K', quantity: 5 }], questions: [] }, '2027-01-01T09:00');
+  assert.equal(o.delivery_date, '2027-01-07'); assert.equal(o.status, 'ready');
+});
+check('Message mentions Saturday as closing day, model set Tue -> stays ready', () => {
+  const o = rules({ customer: 'X', message: 'For Tuesday please, we are closed Saturday', delivery_date: '2027-01-05', items: [{ sku: 'BRA-CER-1K', quantity: 5 }], questions: [] }, '2027-01-01T09:00');
+  assert.equal(o.delivery_date, '2027-01-05'); assert.equal(o.status, 'ready');
+});
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
