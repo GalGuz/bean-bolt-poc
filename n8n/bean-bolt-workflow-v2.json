@@ -10,7 +10,7 @@
           "allowedOrigins": "https://bean-bolt-app.onrender.com"
         }
       },
-      "id": "408d8dfb-d10b-4ed6-86f5-73b4172b3cbe",
+      "id": "e4458066-d010-4881-8ef6-a00e4985aec5",
       "name": "Webhook",
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
@@ -18,14 +18,14 @@
         0,
         48
       ],
-      "webhookId": "54e41645-31e3-425d-82a8-87e95373f697"
+      "webhookId": "7c7dd5e1-3df2-4ebf-9637-77436df24d35"
     },
     {
       "parameters": {
         "mode": "runOnceForEachItem",
         "jsCode": "// Mode: Run Once for Each Item. Node name: Add dates.\n// Works out the delivery calendar from received_at, so Gemini never has to\n// do date arithmetic. Deliveries are Sunday to Thursday. Before 14:00 the\n// earliest delivery is the next delivery day; at 14:00 or later, the one after.\nconst body = $json.body || {};\nconst DAYS = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];\nconst m = String(body.received_at || '').match(/^(\\d{4})-(\\d{2})-(\\d{2})[T ](\\d{1,2}):(\\d{2})/);\nconst pad = (n) => String(n).padStart(2, '0');\nconst iso = (d) => `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;\nconst isDeliveryDay = (d) => d.getUTCDay() <= 4; // Sun=0 .. Thu=4\n\nlet calendar = null;\nif (m) {\n  const received = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));\n  const hour = +m[4];\n  const skip = hour >= 14 ? 2 : 1; // how many delivery days to move forward\n  const d = new Date(received);\n  let found = 0;\n  while (found < skip) {\n    d.setUTCDate(d.getUTCDate() + 1);\n    if (isDeliveryDay(d)) found++;\n  }\n  const earliest = iso(d);\n  // The next 28 days after the message, marked as delivery day or not.\n  const days = [];\n  const c = new Date(received);\n  for (let i = 0; i < 28; i++) {\n    c.setUTCDate(c.getUTCDate() + 1);\n    days.push({ date: iso(c), day: DAYS[c.getUTCDay()], delivers: isDeliveryDay(c), allowed: isDeliveryDay(c) && iso(c) >= earliest });\n  }\n  calendar = {\n    received_date: iso(received),\n    received_day: DAYS[received.getUTCDay()],\n    received_time: `${pad(hour)}:${m[5]}`,\n    after_cutoff: hour >= 14,\n    earliest_delivery: earliest,\n    earliest_day: DAYS[d.getUTCDay()],\n    days,\n    calendar_text: days.map((x) => `${x.date} ${x.day}: ${x.allowed ? 'allowed' : (x.delivers ? 'too early' : 'no deliveries')}`).join('\\n'),\n  };\n}\nreturn { json: { ...$json, calendar } };\n"
       },
-      "id": "b3535c97-5ca2-4d4a-8188-2b08308c3c45",
+      "id": "32a67bac-624e-43aa-889f-26d4ad1b18c0",
       "name": "Add dates",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -52,7 +52,7 @@
         "builtInTools": {},
         "options": {}
       },
-      "id": "25c52fb2-8c79-4f21-b9ad-6893a9ab2ae8",
+      "id": "ff9880e5-0cb6-44ef-b93f-a9f885038815",
       "name": "Message a model",
       "type": "@n8n/n8n-nodes-langchain.googleGemini",
       "typeVersion": 1.2,
@@ -66,7 +66,7 @@
         "mode": "runOnceForEachItem",
         "jsCode": "// Mode: Run Once for Each Item. Node name: Parse order.\nconst reply = $json.content?.parts?.map((p) => p.text ?? '').join('') ?? '';\nconst body = $('Webhook').item.json.body; // .item = the webhook item this order came from\nconst start = reply.indexOf('{');\nconst end = reply.lastIndexOf('}');\nlet order;\ntry {\n  order = JSON.parse(reply.slice(start, end + 1));\n} catch (e) {\n  // Gemini did not return JSON: hand the case to Dana instead of failing the run.\n  order = { customer: body.customer, delivery_date: null, items: [], needs_clarification: true, model_unreadable: true,\n            questions: [], notes: 'The model reply could not be read. Dana should process this message by hand.' };\n}\nreturn { json: { ...order, customer: order.customer || body.customer, message: body.message, received_at: body.received_at } };\n"
       },
-      "id": "a96041c8-6838-4d8d-b9ec-b317dec0082f",
+      "id": "22cc6172-037a-4cda-bef1-609d66f510cc",
       "name": "Parse order",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -78,9 +78,9 @@
     {
       "parameters": {
         "mode": "runOnceForEachItem",
-        "jsCode": "// Mode: Run Once for Each Item. Node name: Check rules (keep this exact name).\n// Checks every rule that needs no judgment, without asking the model.\nconst order = { ...$json };\nconst cal = $('Add dates').item.json.calendar; // from the Add dates node, same item\nconst CATALOG = ['ETH-YIR-1K','ETH-YIR-250','COL-HUI-1K','GUA-ANT-1K',\n                 'BRA-CER-1K','HOUSE-ESP-1K','HOUSE-ESP-250','DECAF-COL-1K'];\nconst DAYS = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];\nconst dayName = (s) => DAYS[new Date(s + 'T12:00:00Z').getUTCDay()];\nconst nice = (s) => { const d = new Date(s + 'T12:00:00Z'); return `${DAYS[d.getUTCDay()]} ${d.getUTCDate()} ${d.toLocaleString('en-GB', { month: 'long', timeZone: 'UTC' })}`; };\n\nconst questions = [...(Array.isArray(order.questions) ? order.questions : [])];\nconst ask = (q) => { if (!questions.includes(q)) questions.push(q); };\nconst items = Array.isArray(order.items) ? order.items : [];\n\n// 1. Items only from the catalog, by SKU. Never substitute: drop the unknown line and ask.\nconst kept = [];\nfor (const i of items) {\n  if (!CATALOG.includes(i.sku)) ask(`We could not find ${i.sku} in our catalog. Which product from our list would you like instead?`);\n  else kept.push(i);\n}\norder.items = kept;\n\n// 2. Quantities are whole bags.\nfor (const i of order.items) {\n  const q = Number(i.quantity);\n  if (!Number.isInteger(q) || q <= 0) ask(`How many bags of ${i.sku} would you like? We sell whole bags only.`);\n}\n\n// 3. Minimum order is 3 bags (only when the order has items and nothing else blocks it).\nconst bags = order.items.reduce((sum, i) => sum + (Number(i.quantity) || 0), 0);\n// Skip it while an item is still open (size or product question), because the count may change.\nconst itemOpen = questions.some((q) => /bag|carry|catalog|instead|which product|which coffee/i.test(q));\nif (bags > 0 && bags < 3 && !itemOpen) ask('Our minimum order is 3 bags. Would you like to add to it?');\n\n// 4 and 5. Delivery Sunday to Thursday, and never earlier than the cut-off rule allows.\nconst allowed = cal ? cal.days.filter((d) => d.allowed).map((d) => d.date) : [];\n// 4a. The customer asked for Friday or Saturday by name: the rule node asks, in CLAUDE.md's words,\n// and replaces any question the model wrote about that day.\nconst asked = String(order.message || '').match(/\\b(friday|saturday)\\b/i);\nif (asked && cal) {\n  const day = asked[1][0].toUpperCase() + asked[1].slice(1).toLowerCase();\n  const want = cal.days.find((d) => d.day === day && d.date >= cal.earliest_delivery);\n  if (want) order.delivery_date = want.date; // checked and cleared just below\n  for (let k = questions.length - 1; k >= 0; k--) if (new RegExp(day, 'i').test(questions[k])) questions.splice(k, 1);\n}\nif (order.delivery_date) {\n  const bad = !/^\\d{4}-\\d{2}-\\d{2}$/.test(order.delivery_date);\n  const day = bad ? null : dayName(order.delivery_date);\n  if (bad) ask('Which day would you like the delivery?');\n  else if (day === 'Friday' || day === 'Saturday') {\n    const next = allowed.filter((d) => d > order.delivery_date).slice(0, 1);\n    const prev = allowed.filter((d) => d < order.delivery_date).slice(-1);\n    const options = [...prev, ...next].map(nice).join(' or ');\n    ask(options ? `We can't deliver on ${day}. Would ${options} work for you?`\n                : `We can't deliver on ${day}. We deliver Sunday to Thursday. Which day works for you?`);\n  } else if (cal && order.delivery_date < cal.earliest_delivery) {\n    ask(`The earliest we can deliver is ${nice(cal.earliest_delivery)}. Would that work for you?`);\n  }\n  if (questions.length && (bad || day === 'Friday' || day === 'Saturday' || (cal && order.delivery_date < cal.earliest_delivery))) {\n    order.delivery_date = null; // never keep a date the rules don't allow\n  }\n} else if (!order.model_unreadable && !questions.some((q) => /which day|deliver|earliest/i.test(q))) {\n  ask('Which day would you like the delivery?');\n}\n\n// Dana reads dates as words, e.g. \"Monday 4 January\", not 2027-01-04.\norder.questions = questions.map((q) => q.replace(/\\b(\\d{4}-\\d{2}-\\d{2})\\b/g, (m) => nice(m)));\norder.needs_clarification = questions.length > 0 || Boolean(order.model_unreadable); // unreadable reply: Dana handles it by hand\norder.status = order.needs_clarification ? 'question' : 'ready';\nreturn { json: order };\n"
+        "jsCode": "// Mode: Run Once for Each Item. Node name: Check rules (keep this exact name).\n// Checks every rule that needs no judgment, without asking the model.\nconst order = { ...$json };\nconst cal = $('Add dates').item.json.calendar; // from the Add dates node, same item\nconst CATALOG = ['ETH-YIR-1K','ETH-YIR-250','COL-HUI-1K','GUA-ANT-1K',\n                 'BRA-CER-1K','HOUSE-ESP-1K','HOUSE-ESP-250','DECAF-COL-1K'];\nconst DAYS = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];\nconst dayName = (s) => DAYS[new Date(s + 'T12:00:00Z').getUTCDay()];\nconst nice = (s) => { const d = new Date(s + 'T12:00:00Z'); return `${DAYS[d.getUTCDay()]} ${d.getUTCDate()} ${d.toLocaleString('en-GB', { month: 'long', timeZone: 'UTC' })}`; };\n\nconst questions = [...(Array.isArray(order.questions) ? order.questions : [])];\nconst ask = (q) => { if (!questions.includes(q)) questions.push(q); };\nconst items = Array.isArray(order.items) ? order.items : [];\n\n// 1. Items only from the catalog, by SKU. Never substitute: drop the unknown line and ask.\nconst kept = [];\nfor (const i of items) {\n  if (!CATALOG.includes(i.sku)) ask(`We could not find ${i.sku} in our catalog. Which product from our list would you like instead?`);\n  else kept.push(i);\n}\norder.items = kept;\n\n// 2. Quantities are whole bags.\nfor (const i of order.items) {\n  const q = Number(i.quantity);\n  if (!Number.isInteger(q) || q <= 0) ask(`How many bags of ${i.sku} would you like? We sell whole bags only.`);\n}\n\n// 3. Minimum order is 3 bags (only when the order has items and nothing else blocks it).\nconst bags = order.items.reduce((sum, i) => sum + (Number(i.quantity) || 0), 0);\n// Skip it while an item is still open (size or product question), because the count may change.\nconst itemOpen = questions.some((q) => /bag|carry|catalog|instead|which product|which coffee/i.test(q));\nif (bags > 0 && bags < 3 && !itemOpen) ask('Our minimum order is 3 bags. Would you like to add to it?');\n\n// 4 and 5. Delivery Sunday to Thursday, and never earlier than the cut-off rule allows.\nconst allowed = cal ? cal.days.filter((d) => d.allowed).map((d) => d.date) : [];\n// 4a. The customer asked for Friday or Saturday by name: the rule node asks, in CLAUDE.md's words,\n// and replaces any question the model wrote about that day.\nconst asked = String(order.message || '').match(/\\b(friday|saturday)\\b/i);\n// Only when the model set no date or set that weekend day itself: a valid Sunday-Thursday date\n// from the model stays (\"Thursday, not Friday\", \"we're closed Saturday\").\nconst modelDay = /^\\d{4}-\\d{2}-\\d{2}$/.test(order.delivery_date || '') ? dayName(order.delivery_date) : null;\nif (asked && cal && (!modelDay || modelDay === 'Friday' || modelDay === 'Saturday')) {\n  const day = asked[1][0].toUpperCase() + asked[1].slice(1).toLowerCase();\n  const want = cal.days.find((d) => d.day === day && d.date >= cal.earliest_delivery);\n  if (want) order.delivery_date = want.date; // checked and cleared just below\n  for (let k = questions.length - 1; k >= 0; k--) if (new RegExp(day, 'i').test(questions[k])) questions.splice(k, 1);\n}\nif (order.delivery_date) {\n  const bad = !/^\\d{4}-\\d{2}-\\d{2}$/.test(order.delivery_date);\n  const day = bad ? null : dayName(order.delivery_date);\n  if (bad) ask('Which day would you like the delivery?');\n  else if (day === 'Friday' || day === 'Saturday') {\n    const next = allowed.filter((d) => d > order.delivery_date).slice(0, 1);\n    const prev = allowed.filter((d) => d < order.delivery_date).slice(-1);\n    const options = [...prev, ...next].map(nice).join(' or ');\n    ask(options ? `We can't deliver on ${day}. Would ${options} work for you?`\n                : `We can't deliver on ${day}. We deliver Sunday to Thursday. Which day works for you?`);\n  } else if (cal && order.delivery_date < cal.earliest_delivery) {\n    ask(`The earliest we can deliver is ${nice(cal.earliest_delivery)}. Would that work for you?`);\n  }\n  if (questions.length && (bad || day === 'Friday' || day === 'Saturday' || (cal && order.delivery_date < cal.earliest_delivery))) {\n    order.delivery_date = null; // never keep a date the rules don't allow\n  }\n} else if (!order.model_unreadable && !questions.some((q) => /which day|deliver|earliest/i.test(q))) {\n  ask('Which day would you like the delivery?');\n}\n\n// Dana reads dates as words, e.g. \"Monday 4 January\", not 2027-01-04.\norder.questions = questions.map((q) => q.replace(/\\b(\\d{4}-\\d{2}-\\d{2})\\b/g, (m) => nice(m)));\norder.needs_clarification = questions.length > 0 || Boolean(order.model_unreadable); // unreadable reply: Dana handles it by hand\norder.status = order.needs_clarification ? 'question' : 'ready';\nreturn { json: order };\n"
       },
-      "id": "2256b962-b7bb-4fca-b9f9-ea3bbf4671ee",
+      "id": "b8f028e6-33a6-400a-a662-083b0797f9ea",
       "name": "Check rules",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -94,7 +94,7 @@
         "mode": "runOnceForEachItem",
         "jsCode": "// Mode: Run Once for Each Item. Node name: Format row. Turns the order into one row of the orders tab.\nconst o = $json;\nreturn { json: {\n  received_at: o.received_at,\n  customer: o.customer,\n  message: o.message,\n  delivery_date: o.delivery_date ?? '',\n  items: (o.items || []).map((i) => i.sku + ' x' + i.quantity).join(', '),\n  needs_clarification: o.needs_clarification ? 'TRUE' : 'FALSE',\n  questions: (o.questions || []).join('\\n'),\n  status: o.status,\n} };\n"
       },
-      "id": "66e7a837-7597-470b-8a15-32fde35853d7",
+      "id": "a9b36788-c0a8-44cc-bf79-7edc4d1c4787",
       "name": "Format row",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -124,7 +124,7 @@
         },
         "options": {}
       },
-      "id": "3a12371c-fe59-47a7-b3c6-8263eaed4341",
+      "id": "825a506b-a20f-42f4-8e6e-930409d9ca84",
       "name": "Save to Sheet",
       "type": "n8n-nodes-base.googleSheets",
       "typeVersion": 4.5,
@@ -139,7 +139,7 @@
         "responseBody": "={{ JSON.stringify($('Check rules').first().json) }}",
         "options": {}
       },
-      "id": "d28e7fce-1037-4cd6-8481-7dfbe78c0813",
+      "id": "ac69ae22-beca-4fda-98cc-7834aef2b9ce",
       "name": "Respond to Webhook",
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.1,

@@ -42,8 +42,8 @@ Expected order:
   "items": [],
   "needs_clarification": true,
   "questions": [
-    "We don't carry a Kenyan coffee at the moment. Would you like another coffee from our list instead?",
-    "For the 3 espresso, do you want the 1 kg or the 250 g bags of the House Espresso blend?",
+    "We don't carry Kenyan coffee. Would you like something else from our list instead?",
+    "Do you want the 1 kg or the 250 g bags of House Espresso?",
     "Which day would you like the delivery? The earliest is Monday 7 December." ],
   "notes": "Kenyan is not in the catalog; espresso bag size not stated; no delivery day given." }
 Question to the customer: the three questions above.

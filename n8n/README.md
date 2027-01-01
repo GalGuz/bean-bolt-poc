@@ -1,6 +1,6 @@
-# n8n workflow (review copy of live v4)
+# n8n workflow (review copy of live v5)
 
-Improved version of the Session 2 workflow, made during the 1 January 2027 review. The live n8n workflow "Bean & Bolt order intake v4" runs this same code and prompt, with path `order`, Gal's credentials and Gal's Sheet; the older live workflows (the template, v2, v3) are unpublished and kept as backups. `bean-bolt-workflow-v2.json` here is the same build without credentials or the Sheet, on path `order-gal-v2`, for anyone who wants to import it.
+Improved version of the Session 2 workflow, made during the 1 January 2027 review. The live n8n workflow "Bean & Bolt order intake v5" runs this same code and prompt, with path `order`, Gal's credentials and Gal's Sheet; the older live workflows (the template, v2, v3, v4) are unpublished and kept as backups. `bean-bolt-workflow-v2.json` here is the same build without credentials or the Sheet, on path `order-gal-v2`, for anyone who wants to import it.
 
 What changed compared with the starter:
 - **Add dates** (new Code node before the model): works out the weekday of `received_at`, the earliest allowed delivery date (14:00 cut-off, no Friday or Saturday) and a 28-day delivery calendar. The prompt gets this calendar, so Gemini no longer works out weekdays itself. In the runs saved on 25 December, Gemini set Friday 25.12, Saturday 26.12, and Tuesday for "Monday".
