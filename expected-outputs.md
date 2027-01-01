@@ -29,9 +29,9 @@ Expected order:
   "items": [ { "sku": "ETH-YIR-250", "quantity": 10 },
              { "sku": "BRA-CER-1K", "quantity": 5 } ],
   "needs_clarification": true,
-  "questions": [ "We don't deliver on Fridays. Would Thursday 10 December or Sunday 13 December work for you?" ],
+  "questions": [ "We can't deliver on Friday. Would Thursday 10 December or Sunday 13 December work for you?" ],
   "notes": "Items are clear; only the delivery day needs an answer." }
-Question to the customer: "We don't deliver on Fridays. Would Thursday 10 December or Sunday 13 December work for you?"
+Question to the customer: "We can't deliver on Friday. Would Thursday 10 December or Sunday 13 December work for you?" (CLAUDE.md wording)
 Why this is correct: the items and sizes are all in the catalog, but there are no Friday deliveries, so the app must ask instead of moving the date by itself.
 
 ## Case 3: out of catalog

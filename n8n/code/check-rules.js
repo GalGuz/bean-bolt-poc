@@ -1,7 +1,7 @@
 // Mode: Run Once for Each Item. Node name: Check rules (keep this exact name).
 // Checks every rule that needs no judgment, without asking the model.
 const order = { ...$json };
-const cal = $('Add dates').first().json.calendar; // from the Add dates node
+const cal = $('Add dates').item.json.calendar; // from the Add dates node, same item
 const CATALOG = ['ETH-YIR-1K','ETH-YIR-250','COL-HUI-1K','GUA-ANT-1K',
                  'BRA-CER-1K','HOUSE-ESP-1K','HOUSE-ESP-250','DECAF-COL-1K'];
 const DAYS = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
@@ -28,10 +28,21 @@ for (const i of order.items) {
 
 // 3. Minimum order is 3 bags (only when the order has items and nothing else blocks it).
 const bags = order.items.reduce((sum, i) => sum + (Number(i.quantity) || 0), 0);
-if (bags > 0 && bags < 3) ask('Our minimum order is 3 bags. Would you like to add to it?');
+// Skip it while an item is still open (size or product question), because the count may change.
+const itemOpen = questions.some((q) => /bag|carry|catalog|instead|which product|which coffee/i.test(q));
+if (bags > 0 && bags < 3 && !itemOpen) ask('Our minimum order is 3 bags. Would you like to add to it?');
 
 // 4 and 5. Delivery Sunday to Thursday, and never earlier than the cut-off rule allows.
 const allowed = cal ? cal.days.filter((d) => d.allowed).map((d) => d.date) : [];
+// 4a. The customer asked for Friday or Saturday by name: the rule node asks, in CLAUDE.md's words,
+// and replaces any question the model wrote about that day.
+const asked = String(order.message || '').match(/\b(friday|saturday)\b/i);
+if (asked && cal) {
+  const day = asked[1][0].toUpperCase() + asked[1].slice(1).toLowerCase();
+  const want = cal.days.find((d) => d.day === day && d.date >= cal.earliest_delivery);
+  if (want) order.delivery_date = want.date; // checked and cleared just below
+  for (let k = questions.length - 1; k >= 0; k--) if (new RegExp(day, 'i').test(questions[k])) questions.splice(k, 1);
+}
 if (order.delivery_date) {
   const bad = !/^\d{4}-\d{2}-\d{2}$/.test(order.delivery_date);
   const day = bad ? null : dayName(order.delivery_date);
@@ -48,11 +59,12 @@ if (order.delivery_date) {
   if (questions.length && (bad || day === 'Friday' || day === 'Saturday' || (cal && order.delivery_date < cal.earliest_delivery))) {
     order.delivery_date = null; // never keep a date the rules don't allow
   }
-} else if (!order.model_unreadable && !questions.some((q) => /day|deliver/i.test(q))) {
+} else if (!order.model_unreadable && !questions.some((q) => /which day|deliver|earliest/i.test(q))) {
   ask('Which day would you like the delivery?');
 }
 
-order.questions = questions;
+// Dana reads dates as words, e.g. "Monday 4 January", not 2027-01-04.
+order.questions = questions.map((q) => q.replace(/\b(\d{4}-\d{2}-\d{2})\b/g, (m) => nice(m)));
 order.needs_clarification = questions.length > 0 || Boolean(order.model_unreadable); // unreadable reply: Dana handles it by hand
 order.status = order.needs_clarification ? 'question' : 'ready';
 return { json: order };

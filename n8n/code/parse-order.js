@@ -1,6 +1,6 @@
 // Mode: Run Once for Each Item. Node name: Parse order.
 const reply = $json.content?.parts?.map((p) => p.text ?? '').join('') ?? '';
-const body = $('Webhook').first().json.body;
+const body = $('Webhook').item.json.body; // .item = the webhook item this order came from
 const start = reply.indexOf('{');
 const end = reply.lastIndexOf('}');
 let order;

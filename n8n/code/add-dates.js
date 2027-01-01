@@ -21,10 +21,10 @@ if (m) {
     if (isDeliveryDay(d)) found++;
   }
   const earliest = iso(d);
-  // The next 14 days after the message, marked as delivery day or not.
+  // The next 28 days after the message, marked as delivery day or not.
   const days = [];
   const c = new Date(received);
-  for (let i = 0; i < 14; i++) {
+  for (let i = 0; i < 28; i++) {
     c.setUTCDate(c.getUTCDate() + 1);
     days.push({ date: iso(c), day: DAYS[c.getUTCDay()], delivers: isDeliveryDay(c), allowed: isDeliveryDay(c) && iso(c) >= earliest });
   }

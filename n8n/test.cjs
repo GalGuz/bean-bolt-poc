@@ -37,6 +37,10 @@ check('S3 unknown SKU (model invented KEN-1K) -> dropped + question from rule no
   assert.equal(o.needs_clarification, true); assert.deepEqual(o.items, []);
   assert.ok(o.questions.some((q) => q.includes('KEN-1K'))); assert.ok(o.questions.some((q) => q.startsWith('Which day')));
 });
+check('ISO date in a model question -> written as words (live S3, 1.1.2027)', () => {
+  const o = rules({ customer: 'Nook Bakery', delivery_date: null, items: [], needs_clarification: true, questions: ['Which day would you like the delivery? The earliest is 2027-01-04.'], notes: '' }, '2027-01-01T16:03');
+  assert.equal(o.questions[0], 'Which day would you like the delivery? The earliest is Monday 4 January.');
+});
 check('S6 expected (Green Desk, Tue 8.12) stays ready', () => {
   const o = rules({ customer: 'Green Desk', delivery_date: '2026-12-08', items: [{ sku: 'COL-HUI-1K', quantity: 3 }], needs_clarification: false, questions: [], notes: '' }, S.S6.received_at);
   assert.equal(o.status, 'ready');
@@ -86,6 +90,24 @@ check('Unreadable model reply -> no invented day question to the customer', () =
   const p = runNode('parse-order.js', { content: { parts: [{ text: 'oops' }] } }, { Webhook: { body: { customer: 'A', message: 'm', received_at: '2026-12-06T09:00' } } });
   const o = rules(p, '2026-12-06T09:00');
   assert.equal(o.status, 'question'); assert.ok(!o.questions.some((q) => q.startsWith('Which day')));
+});
+// --- Added 2027-01-01 (second pass)
+check('S5 message says Friday, model already set null + own question -> rule node writes the Friday question', () => {
+  const o = rules({ customer: 'Studio Brew', message: S.S5.message, delivery_date: null, items: [{ sku: 'ETH-YIR-250', quantity: 10 }, { sku: 'BRA-CER-1K', quantity: 5 }], needs_clarification: true, questions: ["Sorry, no Friday deliveries. Thursday?"], notes: '' }, S.S5.received_at);
+  assert.deepEqual(o.questions, ["We can't deliver on Friday. Would Thursday 10 December or Sunday 13 December work for you?"]);
+  assert.equal(o.delivery_date, null);
+});
+check('Friday far ahead (received 6.12, 28-day calendar) -> offers the days around that Friday', () => {
+  const o = rules({ customer: 'X', delivery_date: '2026-12-25', items: [{ sku: 'BRA-CER-1K', quantity: 5 }], questions: [] }, '2026-12-06T09:00');
+  assert.ok(o.questions[0].includes('Thursday 24 December') && o.questions[0].includes('Sunday 27 December'), o.questions[0]);
+});
+check('A question that only mentions "Sunday" does not hide the missing-day question', () => {
+  const o = rules({ customer: 'X', delivery_date: null, items: [{ sku: 'HOUSE-ESP-1K', quantity: 3 }], questions: ['Is this the same as your Sunday order?'] }, '2026-12-06T09:00');
+  assert.ok(o.questions.some((q) => q.startsWith('Which day')));
+});
+check('Live S1 1.1.2027: model asked size for 2 of 3 items -> no premature minimum question', () => {
+  const o = rules({ customer: 'Café Lior', message: 'x', delivery_date: '2027-01-05', items: [{ sku: 'COL-HUI-1K', quantity: 2 }], questions: ['Do you want the 1 kg or the 250 g bags of House Espresso?'] }, '2027-01-01T14:35');
+  assert.deepEqual(o.questions, ['Do you want the 1 kg or the 250 g bags of House Espresso?']);
 });
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
